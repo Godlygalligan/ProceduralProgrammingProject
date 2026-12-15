@@ -91,14 +91,15 @@ def calculate_USC(employee):
     band3 = (2391.68, 5837.00, 0.03)
     band4 = (5837.01, float("inf"), 0.08)
     USC = 0
-    if employee["gross_pay"] <= exempt:
+    gross = employee["gross_pay"]
+    if gross <= exempt:
         employee["USC"] = USC
         return
     
     for band in [band1,band2,band3,band4]:
-        if employee["gross_pay"] > band[0]:
-            if employee["gross_pay"] < band[1]:
-                difference = employee["gross_pay"] - band[0]
+        if gross > band[0]:
+            if gross < band[1]:
+                difference = gross - band[0]
                 USC += difference * band[2]
                 break
             else:
@@ -109,13 +110,14 @@ def calculate_USC(employee):
 
 def calculate_PAYE(employee):
     PAYE = 0
+    gross = employee["gross_pay"]
     cutoff = float(employee["monthly_cut_off_point"])
-    if employee["gross_pay"] > cutoff: # should be charged more
-        over_bracket = employee["gross_pay"] - cutoff
+    if gross > cutoff: # should be charged more
+        over_bracket = gross - cutoff
         PAYE += (over_bracket * 0.4)
         PAYE += (cutoff * 0.2)
     else:
-        PAYE = employee["gross_pay"] * 0.2
+        PAYE = gross * 0.2
     PAYE = max(0, PAYE-float(employee["monthly_tax_credit"]))
     employee["PAYE"] = round(PAYE, 2)
     
