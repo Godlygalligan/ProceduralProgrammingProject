@@ -1,0 +1,11 @@
+Employee_ID,Full_Name,Department,Employment_Type,Annual_Salary,Hourly_Rate,Monthly_Tax_Credit,Monthly_Cut_Off_Point,Pension_Rate
+EMP001,Siobhan Kelly,Management,Salaried,66000,0,333.33,3666.67,0.05
+EMP002,Liam O'Connor,Sales,Salaried,42000,0,333.33,3666.67,0.03
+EMP003,Aoife Murphy,Admin,Salaried,34800,0,333.33,3666.67,0.04
+EMP004,Sean Walsh,Warehouse,Hourly,0,17.5,333.33,3666.67,0.03
+EMP005,Ciara Byrne,Operations,Hourly,0,16,333.33,3666.67,0
+EMP006,Conor Doyle,Warehouse,Hourly,0,16,333.33,3666.67,0
+EMP007,Niamh Gallagher,Operations,Hourly,0,16,333.33,3666.67,0
+EMP008,Patrick Ryan,Warehouse,Hourly,0,15.25,333.33,3666.67,0
+EMP009,Emma Kavanagh,Admin,Hourly,0,14.5,333.33,3666.67,0
+EMP010,Declan Foley,Operations,Hourly,0,18,333.33,3666.67,0.05
