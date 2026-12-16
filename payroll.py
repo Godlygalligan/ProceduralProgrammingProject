@@ -1,5 +1,10 @@
 import csv
+import datetime as dt
 from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_UP
+
+def round_eur(val):
+    return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 # Read data input and store:
 # Employee ID, name, department, type, salary/hourly rate, tax credit, monthly cut-off point and pension %
 def get_employees_from_data(master_data, monthly_pay_inputs):
@@ -36,6 +41,7 @@ numeric_fields = [
 
 def validate_data(employees):
     for employee in employees:
+        validation_flag = []
         employee_dict = employees[employee]
         for field in numeric_fields:
             try:
@@ -46,10 +52,11 @@ def validate_data(employees):
         if total_hours > 300:
             raise Exception(f"{employee_dict["full_name"]} exceeds 300 hours this period")
         if total_hours > 208:
-            print(f"Warning: {employee_dict["full_name"]} exceeds 208 hours this period")
+            validation_flag.append(f"Warning: {employee_dict["full_name"]} exceeds 208 hours this period")
         
         if int(employee_dict["bonus_amount"]) > 2500:
-            print(f"Warning: {employee_dict["full_name"]} exceeds 2500 bonus this period")
+            validation_flag.append(f"Warning: {employee_dict["full_name"]} exceeds 2500 bonus this period")
+        employee_dict["validation_flag"] = ",".join(validation_flag) if validation_flag else "OK"
 
 validate_data(employees)
 
@@ -59,29 +66,35 @@ def calculate_gross_pay(employee):
     gross = 0
     if salaried:
         gross += (float(employee["annual_salary"]) / 12)
+        employee["basic_pay"] = gross
     else:
         rate = float(employee["hourly_rate"])
-        gross += rate * float(employee["regular_hours"])
-        gross += (rate * 1.5) * float(employee["overtime_hours_1_5x"])
-        gross += (rate * 2) * float(employee["overtime_hours_2_0x"])
+        basic_pay = rate * float(employee["regular_hours"])
+        overtime_pay_1_5x = (rate * 1.5) * float(employee["overtime_hours_1_5x"])
+        overtime_pay_2_0x = (rate * 2) * float(employee["overtime_hours_2_0x"])
+        gross = gross + basic_pay + overtime_pay_1_5x + overtime_pay_2_0x
+
+        employee["basic_pay"] = basic_pay
+        employee["ot_1_5x_pay"] = overtime_pay_1_5x
+        employee["ot_2_0x_pay"] = overtime_pay_2_0x
 
     gross += float(employee["bonus_amount"]) 
     employee["gross_pay"] = round(gross,2)
 
 def calculate_pension_contribution(employee):
-    salary = employee["gross_pay"] - float(employee["bonus_amount"])
-    employee["pension_deduction"] = salary * float(employee["pension_rate"])
+    salary_to_pension = employee["basic_pay"] 
+    employee["pension"] = round(salary_to_pension * float(employee["pension_rate"]), 2)
 
 def calculate_PRSI(employee):
     if employee["gross_pay"] > 1525.33:
-        employee["PRSI"] = round(employee["gross_pay"] * 0.0435, 2)
+        employee["employee_PRSI"] = round(employee["gross_pay"] * 0.0435, 2)
     else:
-        employee["PRSI"] = 0
+        employee["employee_PRSI"] = 0
 
     if employee["gross_pay"] > 2392:
         employee["employer_PRSI"] = round(employee["gross_pay"] * 0.114, 2)
     else:
-        employee["employer_PRSI"] = round(employee["gross_pay"] * 0.0915)
+        employee["employer_PRSI"] = round(employee["gross_pay"] * 0.0915, 2)
 
 
 def calculate_USC(employee):
@@ -110,7 +123,7 @@ def calculate_USC(employee):
 
 def calculate_PAYE(employee):
     PAYE = 0
-    gross = employee["gross_pay"]
+    gross = employee["gross_pay"] - employee["pension"]
     cutoff = float(employee["monthly_cut_off_point"])
     if gross > cutoff: # should be charged more
         over_bracket = gross - cutoff
@@ -121,9 +134,10 @@ def calculate_PAYE(employee):
     PAYE = max(0, PAYE-float(employee["monthly_tax_credit"]))
     employee["PAYE"] = round(PAYE, 2)
     
+def calculate_deductions(employee): 
+    employee["total_deductions"] = round(employee["pension"] + employee["USC"] + employee["employee_PRSI"] + employee["PAYE"], 2)
 def calculate_net_pay(employee):
-    employee["net_pay"] = round(employee["gross_pay"] - employee["pension_deduction"] - employee["USC"] - employee["PRSI"] - employee["PAYE"], 2)
-
+    employee["net_pay"] = round(employee["gross_pay"] - employee["total_deductions"], 2) 
 
 
 for employee in employees.keys():
@@ -132,9 +146,60 @@ for employee in employees.keys():
     calculate_PAYE(employees[employee])
     calculate_USC(employees[employee])
     calculate_PRSI(employees[employee])
+    calculate_deductions(employees[employee])
     calculate_net_pay(employees[employee])
-from pprint import pprint
-pprint(employees)
+
+
+company = {
+    "name" : "Apex Distribution Ltd",
+    "pay_period" : pay_period,
+    "pay_date" : None, # TODO
+    "report_generated_date" : dt.date.today().strftime('%Y-%m-%d'), 
+    "total_employees_paid" : len(employees.keys()),
+}
+
+def generate_summary_CSV(employees):
+    CURRENCY_FIELDS = [
+        "basic_pay", "ot_1_5x_pay", "ot_2_0x_pay", 
+        "bonus_amount", "gross_pay", "pension", "PAYE", "USC", "employee_PRSI", "total_deductions", "net_pay", "employer_PRSI",
+    ]
+    FIELDNAMES = [
+        "employee_id", "full_name", "department", "employment_type",  *CURRENCY_FIELDS, "validation_flag"
+    ]
+
+    totals = {field: Decimal("0.00") for field in CURRENCY_FIELDS}
+
+    with open(f"payroll_summary_{pay_period}.csv", "w", newline="", encoding="utf-8") as output_file:
+        writer = csv.DictWriter(output_file, fieldnames=FIELDNAMES)
+        writer.writeheader()
+
+        for row in employees.values():
+            formatted_row = {
+                "employee_id": row["employee_id"],
+                "full_name" : row["full_name"],
+                "department": row["department"],
+                "employment_type": row["employment_type"],
+                "validation_flag": row["validation_flag"],
+            }
+
+            for field in CURRENCY_FIELDS:
+                amount = round_eur(row[field] if field in row else 0)
+                totals[field] += amount
+                formatted_row[field] = amount
+            writer.writerow(formatted_row)
+
+        total_row = {
+            "employee_id": "TOTAL",
+            "full_name": f"{len(employees)} Employees",
+            "department": "",
+            "employment_type": "",
+            "validation_flag": "",
+            **{field: f"{totals[field]:.2f}" for field in CURRENCY_FIELDS}
+        }
+
+        writer.writerow(total_row)
+
+generate_summary_CSV(employees)
 
 # Generate payslips per-employee including:
 # Basic pay

@@ -1,0 +1,12 @@
+employee_id,full_name,department,employment_type,basic_pay,ot_1_5x_pay,ot_2_0x_pay,bonus_amount,gross_pay,pension,PAYE,USC,employee_PRSI,total_deductions,net_pay,employer_PRSI,validation_flag
+EMP001,Siobhan Kelly,Management,Salaried,5500.00,0.00,0.00,1000.00,6500.00,275.00,1423.34,189.22,282.75,2170.31,4329.69,741.00,OK
+EMP002,Liam O'Connor,Sales,Salaried,3500.00,0.00,0.00,500.00,4000.00,105.00,491.34,81.07,174.00,851.41,3148.59,456.00,OK
+EMP003,Aoife Murphy,Admin,Salaried,2900.00,0.00,0.00,0.00,2900.00,116.00,223.47,48.07,126.15,513.69,2386.31,330.60,OK
+EMP004,Sean Walsh,Warehouse,Hourly,2957.50,315.00,280.00,250.00,3802.50,88.72,418.85,75.14,165.41,748.12,3054.38,433.49,OK
+EMP005,Ciara Byrne,Operations,Hourly,2704.00,144.00,0.00,0.00,2848.00,0.00,236.27,46.51,123.89,406.67,2441.33,324.67,OK
+EMP006,Conor Doyle,Warehouse,Hourly,2392.00,0.00,0.00,0.00,2392.00,0.00,145.07,32.83,104.05,281.95,2110.05,218.87,OK
+EMP007,Niamh Gallagher,Operations,Hourly,2704.00,0.00,0.00,250.00,2954.00,0.00,257.47,49.69,128.50,435.66,2518.34,336.76,OK
+EMP008,Patrick Ryan,Warehouse,Hourly,1525.00,0.00,0.00,0.00,1525.00,0.00,0.00,15.48,0.00,15.48,1509.52,139.54,OK
+EMP009,Emma Kavanagh,Admin,Hourly,1073.00,0.00,0.00,0.00,1073.00,0.00,0.00,0.00,0.00,0.00,1073.00,98.18,OK
+EMP010,Declan Foley,Operations,Hourly,3042.00,756.00,432.00,200.00,4430.00,152.10,644.50,93.97,192.70,1083.27,3346.73,505.02,Warning: Declan Foley exceeds 208 hours this period
+TOTAL,10 Employees,,,28297.50,1215.00,712.00,2200.00,32424.50,736.82,3840.31,631.98,1297.45,6506.56,25917.94,3584.13,
