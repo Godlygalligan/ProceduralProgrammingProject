@@ -1,3 +1,8 @@
+"""
+AUTHOR: Jp Galligan
+DATE: 2026-12-15
+This program implements an application to take in employee data and create payslips and summaries
+"""
 import csv
 import datetime as dt
 from collections import defaultdict
