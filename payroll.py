@@ -2,6 +2,11 @@ import csv
 import datetime as dt
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+import pandas as pd
+
+BASE_DIR = Path(__file__).resolve().parent
+
 
 def round_eur(val):
     return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -25,9 +30,9 @@ def get_employees_from_data(master_data, monthly_pay_inputs):
             employees[row["Employee_ID"]][key.lower()] = row[key]
     return (employees, pay_period)
 
-
-master_data = open("employee_master_data.csv")
-monthly_pay_inputs = open("monthly_pay_inputs.csv")
+INPUT_DIR = BASE_DIR / "input"
+master_data = open(INPUT_DIR / "employee_master_data.csv")
+monthly_pay_inputs = open(INPUT_DIR / "monthly_pay_inputs.csv")
 employees, pay_period = get_employees_from_data(master_data, monthly_pay_inputs)
 
 numeric_fields = [
@@ -36,7 +41,10 @@ numeric_fields = [
     "overtime_hours_1_5x",
     "regular_hours",
     "overtime_hours_2_0x",
-    "bonus_amount"
+    "bonus_amount",
+    "monthly_tax_credit", 
+    "monthly_cut_off_point", 
+    "pension_rate"
 ]
 
 def validate_data(employees):
@@ -54,7 +62,7 @@ def validate_data(employees):
         if total_hours > 208:
             validation_flag.append(f"Warning: {employee_dict["full_name"]} exceeds 208 hours this period")
         
-        if int(employee_dict["bonus_amount"]) > 2500:
+        if float(employee_dict["bonus_amount"]) > 2500:
             validation_flag.append(f"Warning: {employee_dict["full_name"]} exceeds 2500 bonus this period")
         employee_dict["validation_flag"] = ",".join(validation_flag) if validation_flag else "OK"
 
@@ -149,27 +157,34 @@ for employee in employees.keys():
     calculate_deductions(employees[employee])
     calculate_net_pay(employees[employee])
 
+def convert_CSV_to_excel(file):
+    file = Path(file)
+    df = pd.read_csv(file)
+    df.to_excel(file.with_suffix(".xlsx"), index=False)
+    file.unlink()
 
-company = {
-    "name" : "Apex Distribution Ltd",
-    "pay_period" : pay_period,
-    "pay_date" : None, # TODO
-    "report_generated_date" : dt.date.today().strftime('%Y-%m-%d'), 
-    "total_employees_paid" : len(employees.keys()),
-}
+CURRENCY_FIELDS = [
+    "basic_pay", "ot_1_5x_pay", "ot_2_0x_pay", 
+    "bonus_amount", "gross_pay", "pension", "PAYE", "USC", "employee_PRSI", "total_deductions", "net_pay", "employer_PRSI",
+]
+FIELDNAMES = [
+    "employee_id", "full_name", "department", "employment_type",  *CURRENCY_FIELDS, "validation_flag"
+]
 
-def generate_summary_CSV(employees):
-    CURRENCY_FIELDS = [
-        "basic_pay", "ot_1_5x_pay", "ot_2_0x_pay", 
-        "bonus_amount", "gross_pay", "pension", "PAYE", "USC", "employee_PRSI", "total_deductions", "net_pay", "employer_PRSI",
-    ]
-    FIELDNAMES = [
-        "employee_id", "full_name", "department", "employment_type",  *CURRENCY_FIELDS, "validation_flag"
-    ]
+OUTPUT_DIR = BASE_DIR / "output" / pay_period
+PAYSLIPS_DIR = OUTPUT_DIR / "payslips"
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+PAYSLIPS_DIR.mkdir(parents=True, exist_ok=True)
+
+breakdown_file = OUTPUT_DIR / f"payroll_breakdown_{pay_period}.csv"
+
+def generate_breakdown_CSV(employees):
+
 
     totals = {field: Decimal("0.00") for field in CURRENCY_FIELDS}
 
-    with open(f"payroll_summary_{pay_period}.csv", "w", newline="", encoding="utf-8") as output_file:
+    with open(breakdown_file, "w", newline="", encoding="utf-8") as output_file:
         writer = csv.DictWriter(output_file, fieldnames=FIELDNAMES)
         writer.writeheader()
 
@@ -198,8 +213,80 @@ def generate_summary_CSV(employees):
         }
 
         writer.writerow(total_row)
+    convert_CSV_to_excel(breakdown_file)
 
-generate_summary_CSV(employees)
+
+PAYSLIP_FIELDNAMES = [
+    "employee_id", "full_name", "basic_pay", "ot_1_5x_pay", "ot_2_0x_pay",
+    "bonus_amount", "gross_pay","PAYE", "USC", "employee_PRSI", "pension", "total_deductions", "net_pay" 
+]
+
+def generate_payslip_CSV(employee):
+    row = employees[employee]
+
+    filename = PAYSLIPS_DIR / f"payslip_{row["employee_id"]}_{pay_period}.csv"
+    with open(filename, "w", newline="", encoding="utf-8") as output_file:
+        writer = csv.DictWriter(output_file, fieldnames=PAYSLIP_FIELDNAMES)
+        writer.writeheader()
+        
+        formatted_row = {
+            "employee_id": row["employee_id"],
+            "full_name" : row["full_name"],
+        }
+
+        for field in CURRENCY_FIELDS[:-1]:
+            formatted_row[field] = round_eur(row[field] if field in row else 0)
+        writer.writerow(formatted_row)
+    convert_CSV_to_excel(filename)
+
+summary_file = OUTPUT_DIR / f"payroll_summary_{pay_period}.csv"
+
+def generate_revenue_summary(employees):
+    metrics = {
+        "total_gross_pay": 0,
+        "total_PAYE": 0,
+        "total_USC": 0,
+        "total_employee_PRSI": 0,
+        "total_employer_PRSI": 0,
+        "total_revenue_liability": 0,
+        "total_voluntary_pension": 0,
+        "total_net_pay": 0,
+        "total_payroll_cost": 0
+    }
+
+    field_to_metric = {
+        "gross_pay": "total_gross_pay",
+        "PAYE": "total_PAYE",
+        "USC": "total_USC",
+        "employee_PRSI": "total_employee_PRSI",
+        "employer_PRSI": "total_employer_PRSI",
+        "pension": "total_voluntary_pension",
+        "net_pay": "total_net_pay",
+    }
+
+    for employee in employees.values():
+        for field in employee:
+            if field in field_to_metric:
+                metrics[field_to_metric[field]] += employee[field]
+    for field in metrics:
+        metrics[field] = round_eur(metrics[field])
+    metrics["total_revenue_liability"] = metrics["total_PAYE"] + metrics["total_USC"] + metrics["total_employee_PRSI"] + metrics["total_employer_PRSI"]
+    metrics["total_payroll_cost"] = metrics["total_gross_pay"] + metrics["total_employer_PRSI"]
+
+    with open(summary_file, "w", newline="",encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=["metric","amount_eur"])
+        writer.writeheader()
+        for metric, value in metrics.items():
+            row = {"metric": metric, "amount_eur": value}
+            writer.writerow(row)
+    convert_CSV_to_excel(summary_file)
+
+        
+generate_breakdown_CSV(employees)
+for employee in employees:
+    generate_payslip_CSV(employee)
+generate_revenue_summary(employees)
+
 
 # Generate payslips per-employee including:
 # Basic pay
